@@ -1,0 +1,9 @@
+export const RESOURCE_TYPES = ['Virtual Machine', 'Database', 'Storage', 'Kubernetes Cluster', 'Network', 'Container'];
+export const PROVIDERS = ['AWS', 'Azure', 'Google Cloud', 'Other'];
+export const ENVIRONMENTS = ['Development', 'Staging', 'Production'];
+export const RESOURCE_STATUSES = ['Running', 'Stopped', 'Degraded', 'Maintenance'];
+export const DEPLOYMENT_STATUSES = ['Pending', 'Running', 'Successful', 'Failed', 'Rolled Back'];
+export const INCIDENT_CATEGORIES = ['Infrastructure', 'Application', 'Network', 'Security', 'Database', 'Deployment', 'Other'];
+export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'];
+export const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
+export const INCIDENT_STATUSES = ['Open', 'Investigating', 'In Progress', 'Resolved', 'Closed'];
