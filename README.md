@@ -10,15 +10,17 @@ Ops information is scattered across consoles, chat and spreadsheets. NexOps cent
 ## Features
 - JWT authentication; roles **admin / engineer / viewer** (public sign-up can never create admins)
 - Cloud resources: CRUD, search, filter by provider/type/environment/status, detail view, delete confirmation
-- Deployments: create, status updates with history timeline, search and filters
-- Incidents: create/edit, assign engineer, severity, priority, status, resolution notes (required to resolve), history, search and filters
+- Deployments: create, status updates with a timestamped history timeline, search and filters; details show the application, environment, status, initiator, available timestamps and recorded failure notes
+- Incidents: create/edit, assign engineer, severity, priority, status, resolution notes (required to resolve), history, title/description search, status/severity/priority/category filters, assignee-name filtering, and clear-all filters
 - Dashboard: database-backed KPIs, usage / deployment / severity charts, recent incidents and activity
-- Monitoring: health per resource, simulated history charts
+- Monitoring: health per resource and simulated history/availability charts, clearly labelled as simulated
 - Troubleshooting: rule-based recommendations on resource, deployment, incident and monitoring views
 - Activity logs (admin), Team management (admin), Settings (profile, password)
 
 ## Tech stack
-React 18, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide | Node.js, Express, MongoDB Atlas, Mongoose | bcryptjs, jsonwebtoken, express-validator, Helmet, express-rate-limit, CORS | Jest, Supertest, mongodb-memory-server
+**Frontend:** React 18, Node.js, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide. Frontend tests use Vitest, React Testing Library, `user-event`, jest-dom and jsdom.
+
+**Backend:** Node.js, Express, MongoDB (local or Atlas), Mongoose, bcryptjs, jsonwebtoken, express-validator, Helmet, express-rate-limit and CORS. Backend tests use Jest, Supertest and mongodb-memory-server.
 
 ## Architecture
 ```mermaid
@@ -34,7 +36,7 @@ Request flow: route -> `protect` (JWT) -> `authorize(roles)` -> validators -> `v
 ## Folder structure
 ```
 server/src: config, controllers, models, routes, middleware, validators, services, utils, scripts(seed), tests
-client/src: components(common, dashboard, resources, deployments, incidents), layouts, pages, context, hooks, services, routes, utils
+client/src: components(common, dashboard, resources, deployments, incidents), layouts, pages, context, hooks, services, routes, utils, test
 docs/: UNDERSTANDING.md, TEST_REPORT.md, CODE0_USAGE_REPORT.md, SUBMISSION_CHECKLIST.md
 ```
 
@@ -48,25 +50,58 @@ docs/: UNDERSTANDING.md, TEST_REPORT.md, CODE0_USAGE_REPORT.md, SUBMISSION_CHECK
 | ActivityLog | type, description, `user -> User`, entityType, entityId |
 
 ## Setup
-Requirements: Node 18+, a MongoDB Atlas (or local) database.
-```bash
-# Backend
-cd server && npm install
-cp .env.example .env          # then fill in MONGODB_URI and JWT_SECRET
-npm run dev                   # http://localhost:5000
-npm run seed                  # optional demo data (needs SEED_PASSWORD in .env)
+Requirements: Node.js 18 or later and MongoDB configured locally or through Atlas.
 
-# Frontend (new terminal)
-cd client && npm install
-npm run dev                   # http://localhost:5173 (proxies /api to :5000)
+Use Windows PowerShell from the repository root. In the backend terminal:
+```powershell
+Set-Location .\server
+npm install
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Edit .env locally and replace its placeholders; never put real values in documentation or commit .env.
+npm run dev
 ```
-Create the first admin by running the seed script, or register a user and change `role` to `admin` in the database once. After that, admins manage roles in the Team page.
+
+In a second PowerShell terminal, also from the repository root:
+```powershell
+Set-Location .\client
+npm install
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm run dev
+```
+
+The client `.env.example` is optional for local development; leave its API URL unset to use Vite's `/api` proxy. The server `.env.example` documents the variables this project reads. Set real values only in the local, ignored `.env` file:
+
+| Variable | Purpose |
+|---|---|
+| `PORT` | Backend HTTP port |
+| `NODE_ENV` | Runtime mode |
+| `MONGODB_URI` | Local or Atlas MongoDB connection string |
+| `JWT_SECRET` | Secret used to sign authentication tokens |
+| `JWT_EXPIRES_IN` | Token lifetime |
+| `CLIENT_URL` | Allowed client origin for CORS |
+| `SEED_PASSWORD` | Optional password used by the demo seed script |
+| `VITE_API_URL` | Optional frontend API base URL; normally unset for local Vite proxying |
+
+The optional `npm run seed` backend script creates local demo users and records; it requires a `SEED_PASSWORD` value of at least eight characters and refuses to run in production. Public registration cannot create an admin. Do not copy credentials into this README or the example files.
+
+## Run and build
+The following are existing package scripts; run them from their matching folder:
+
+| Folder | Command | Purpose |
+|---|---|---|
+| `server` | `npm run dev` | Start the backend in development |
+| `server` | `npm start` | Start the backend with Node.js |
+| `server` | `npm run seed` | Optional demo-data seed |
+| `server` | `npm test` | Run Jest/Supertest tests |
+| `client` | `npm run dev` | Start the Vite development server |
+| `client` | `npm test` | Run Vitest frontend tests |
+| `client` | `npm run build` | Create the production frontend build |
+| `client` | `npm run preview` | Preview the build after running `npm run build` |
 
 ## Testing
-```bash
-cd server && npm test
-```
-Uses an in-memory MongoDB, so your Atlas data is untouched (first run downloads a MongoDB binary). See `docs/TEST_REPORT.md` for results and manual/Postman checks.
+See `docs/TEST_REPORT.md` for the latest recorded results and unresolved failure. The backend suite uses mongodb-memory-server and does not connect to the configured application database; its first run downloads a MongoDB test binary. On Windows ARM64, the test setup requests an x64 binary, so that download may take time or be blocked by network policy; a cached binary was used for a later run.
+
+Latest recorded results: frontend tests **13 passed across 5 files**; production build succeeded with a bundle-size warning; backend tests **26 of 27 passed**, with the known 401-versus-404 test mismatch documented in the report. These results are from the recorded Code0 session, not a fresh run for this README edit.
 
 ## API
 All routes are under `/api` and return `{ success, message?, data, meta? }`; errors return `{ success:false, message, details? }`. Send `Authorization: Bearer <token>` except for health/register/login.
@@ -89,7 +124,7 @@ All routes are under `/api` and return `{ success, message?, data, meta? }`; err
 | GET | /monitoring | any user |
 | GET | /activities | admin |
 
-List endpoints accept `page`, `limit` (max 100), `search` and exact filters: resources (`provider,type,status,environment`), deployments (`status,environment`), incidents (`severity,status,category,priority,assignedTo`), activities (`entityType,type`).
+List endpoints accept `page`, `limit` (max 100), `search` and exact filters: resources (`provider,type,status,environment`), deployments (`status,environment`), incidents (`severity,status,category,priority,assignedTo`) and an incident `assignee` name substring filter, activities (`entityType,type`). Incident `search` matches title and description; filters can be combined.
 
 ## Security
 bcrypt hashing, JWT, role middleware, express-validator on every write, NoSQL-operator sanitising, Helmet, rate limiting (stricter on auth), CORS allow-list, no stack traces in production, `.env` ignored by git.
@@ -97,14 +132,14 @@ bcrypt hashing, JWT, role middleware, express-validator on every write, NoSQL-op
 ## Known limitations
 - No real cloud or CI/CD integration; monitoring series are simulated
 - Tokens are stored in localStorage (simple, but XSS-sensitive); no refresh tokens
-- No frontend automated tests; UI verified manually
+- Frontend tests cover Login, Sidebar, Dashboard, Incidents and Deployment details; no end-to-end browser automation is currently documented
 - Notification bell links to open critical incidents; there is no push/email notification system
 
 ## Future enhancements
-Real provider integrations, webhooks from CI systems, refresh-token rotation, email alerts, frontend tests (Vitest/Playwright).
+Real provider integrations, webhooks from CI systems, refresh-token rotation, email alerts and end-to-end browser automation.
 
-## Screenshots
-Add after running the app: `docs/screenshots/` (login, dashboard, resources, incidents, monitoring).
+## Screenshots and demo
+No screenshots or demo recording are currently included. Add genuine captures under `docs/screenshots/` or link a real demo only after creating and checking those materials; do not treat this note as evidence that they exist.
 
 ## Code0 usage
-See `docs/CODE0_USAGE_REPORT.md` (to be completed with your real usage only).
+See `docs/CODE0_USAGE_REPORT.md` for recorded Code0 work, verification results and any owner-confirmation items.
