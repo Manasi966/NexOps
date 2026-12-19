@@ -3,7 +3,7 @@ const Incident = require('../models/incident');
 const Resource = require('../models/resource');
 const User = require('../models/user');
 const ApiError = require('../utils/ApiError');
-const { asyncHandler, sendSuccess, buildFilter, paginate, pick, str } = require('../utils/helpers');
+const { asyncHandler, sendSuccess, buildFilter, paginate, pick, str, escapeRegex } = require('../utils/helpers');
 const { logActivity } = require('../services/activityService');
 const { forIncident } = require('../services/troubleshootingService');
 
@@ -26,8 +26,19 @@ const checkReferences = async ({ assignedTo, relatedResource }) => {
 
 exports.list = asyncHandler(async (req, res) => {
   const filter = buildFilter(req.query, ['severity', 'status', 'category', 'priority'], ['title', 'description']);
-  const assignee = str(req.query.assignedTo);
-  if (assignee && mongoose.isValidObjectId(assignee)) filter.assignedTo = assignee;
+  const assigneeId = str(req.query.assignedTo);
+  if (assigneeId && mongoose.isValidObjectId(assigneeId)) filter.assignedTo = assigneeId;
+  const assigneeName = str(req.query.assignee);
+  if (assigneeName) {
+    const users = await User.find({ name: { $regex: escapeRegex(assigneeName), $options: 'i' } }).select('_id').lean();
+    const matchingIds = users.map((user) => user._id);
+    if (filter.assignedTo) {
+      filter.$and = [{ assignedTo: filter.assignedTo }, { assignedTo: { $in: matchingIds } }];
+      delete filter.assignedTo;
+    } else {
+      filter.assignedTo = { $in: matchingIds };
+    }
+  }
   const { items, meta } = await paginate(Incident, filter, req.query, { populate: POPULATE });
   sendSuccess(res, items, { meta });
 });

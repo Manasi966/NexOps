@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { getErrorMessage } from '../services/api';
 import useListPage from '../hooks/useListPage';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { INCIDENT_CATEGORIES, INCIDENT_STATUSES, SEVERITIES } from '../utils/constants';
+import { INCIDENT_CATEGORIES, INCIDENT_STATUSES, PRIORITIES, SEVERITIES } from '../utils/constants';
 import { formatDate } from '../utils/format';
 import PageHeader from '../components/common/PageHeader';
 import FilterBar from '../components/common/FilterBar';
@@ -17,14 +17,26 @@ import IncidentForm from '../components/incidents/IncidentForm';
 import IncidentDetail from '../components/incidents/IncidentDetail';
 import ResolveForm from '../components/incidents/ResolveForm';
 
-const FILTER_KEYS = ['search', 'severity', 'status', 'category'];
+const FILTER_KEYS = ['search', 'severity', 'status', 'priority', 'category', 'assignee'];
 
 export default function Incidents() {
   const { canWrite, isAdmin } = useAuth();
   const toast = useToast();
   const list = useListPage('/incidents', FILTER_KEYS);
   const [modal, setModal] = useState(null);
+  const [assignee, setAssignee] = useState(list.filters.assignee || '');
+  useEffect(() => { setAssignee(list.filters.assignee || ''); }, [list.filters.assignee]);
+  useEffect(() => {
+    if (assignee === (list.filters.assignee || '')) return undefined;
+    const timer = setTimeout(() => list.setFilter('assignee', assignee), 350);
+    return () => clearTimeout(timer);
+  }, [assignee, list.filters.assignee]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => setModal(null);
+  const clearFilters = () => {
+    setAssignee('');
+    FILTER_KEYS.forEach((key) => list.setFilter(key, ''));
+  };
+  const hasFilters = FILTER_KEYS.some((key) => Boolean(list.filters[key])) || Boolean(assignee);
   const saved = (message) => { toast.success(message); close(); list.reload(); };
   const remove = async () => {
     try { await api.delete(`/incidents/${modal.incident._id}`); saved('Incident deleted'); }
@@ -57,7 +69,17 @@ export default function Incidents() {
       <div className="card">
         <div className="border-b border-slate-200 p-4">
           <FilterBar values={list.filters} onChange={list.setFilter} searchPlaceholder="Search by title or description"
-            filters={[{ key: 'severity', label: 'All severities', options: SEVERITIES }, { key: 'status', label: 'All statuses', options: INCIDENT_STATUSES }, { key: 'category', label: 'All categories', options: INCIDENT_CATEGORIES }]} />
+            filters={[
+              { key: 'severity', label: 'All severities', options: SEVERITIES },
+              { key: 'status', label: 'All statuses', options: INCIDENT_STATUSES },
+              { key: 'priority', label: 'All priorities', options: PRIORITIES },
+              { key: 'category', label: 'All categories', options: INCIDENT_CATEGORIES },
+            ]} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input className="input w-full sm:max-w-xs" aria-label="Filter by assignee name"
+              placeholder="Filter by assignee name" value={assignee} onChange={(e) => setAssignee(e.target.value)} />
+            <button type="button" className="btn-secondary" onClick={clearFilters} disabled={!hasFilters}>Clear filters</button>
+          </div>
         </div>
         <DataTable columns={columns} rows={list.rows} loading={list.loading} error={list.error} onRetry={list.reload}
           emptyTitle="No incidents found" emptyHint="Nothing matches these filters. That may be good news." />

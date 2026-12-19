@@ -116,6 +116,50 @@ describe('Deployments', () => {
 });
 
 describe('Incidents', () => {
+  test('searches title and description and combines status, severity, priority, and assignee-name filters', async () => {
+    const engineer = await makeUser('engineer');
+    const admin = await makeUser('admin');
+    const viewer = await makeUser('viewer');
+    await request(app).post('/api/incidents').set(authed(engineer.token)).send({
+      ...validIncident,
+      title: 'Payment API saturation',
+      description: 'Latency on payment writes',
+      category: 'Application',
+      status: 'Investigating',
+      assignedTo: engineer.user._id,
+    });
+    await request(app).post('/api/incidents').set(authed(engineer.token)).send({
+      ...validIncident,
+      title: 'Payment database outage',
+      description: 'Connection pool exhausted',
+      severity: 'Critical',
+      priority: 'P1',
+      assignedTo: admin.user._id,
+    });
+
+    const titleSearch = await request(app).get('/api/incidents?search=payment').set(authed(engineer.token));
+    expect(titleSearch.body.meta.total).toBe(2);
+    const descriptionSearch = await request(app).get('/api/incidents?search=payment%20writes').set(authed(engineer.token));
+    expect(descriptionSearch.body.data).toHaveLength(1);
+
+    const query = '/api/incidents?search=payment&status=Investigating&severity=High&priority=P2&assignee=engineer';
+    const filtered = await request(app).get(query).set(authed(viewer.token));
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data).toHaveLength(1);
+    expect(filtered.body.data[0]).toMatchObject({
+      title: 'Payment API saturation',
+      status: 'Investigating',
+      severity: 'High',
+      priority: 'P2',
+      assignedTo: { name: 'Test engineer' },
+    });
+
+    const noMatches = await request(app).get('/api/incidents?assignee=unknown-person').set(authed(viewer.token));
+    expect(noMatches.status).toBe(200);
+    expect(noMatches.body.data).toHaveLength(0);
+    expect(noMatches.body.meta.total).toBe(0);
+  });
+
   test('creates, assigns, changes priority, requires notes to resolve, then resolves', async () => {
     const eng = await makeUser('engineer');
     const created = await request(app).post('/api/incidents').set(authed(eng.token)).send(validIncident);
