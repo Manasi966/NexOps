@@ -35,7 +35,9 @@ const incidentSchema = new mongoose.Schema(
 // Default priority is derived from severity when not given explicitly.
 const SEVERITY_TO_PRIORITY = { Critical: 'P1', High: 'P2', Medium: 'P3', Low: 'P4' };
 incidentSchema.pre('validate', function setPriority(next) {
-  if (!this.priority && this.severity) this.priority = SEVERITY_TO_PRIORITY[this.severity];
+  if (this.severity && (!this.priority || (this.isModified('severity') && !this.isModified('priority')))) {
+    this.priority = SEVERITY_TO_PRIORITY[this.severity];
+  }
   next();
 });
 

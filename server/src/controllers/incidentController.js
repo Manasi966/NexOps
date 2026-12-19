@@ -70,12 +70,17 @@ exports.update = asyncHandler(async (req, res) => {
   }
 
   const nextStatus = updates.status || before.status;
-  const nextNotes = updates.resolutionNotes ?? before.resolutionNotes;
+  const reopening = CLOSED.includes(before.status) && !CLOSED.includes(nextStatus);
+  const nextNotes = updates.resolutionNotes ?? (reopening ? undefined : before.resolutionNotes);
   if (CLOSED.includes(nextStatus) && !nextNotes) throw new ApiError(400, 'Resolution notes are required to resolve or close an incident');
 
   Object.assign(incident, updates);
   if (CLOSED.includes(nextStatus) && !CLOSED.includes(before.status)) incident.resolvedAt = new Date();
   if (!CLOSED.includes(nextStatus)) incident.resolvedAt = undefined;
+  if (reopening && updates.resolutionNotes === undefined) {
+    incident.resolutionNotes = undefined;
+    entries.push('Resolution notes cleared after reopening');
+  }
   if (updates.resolutionNotes && updates.resolutionNotes !== before.resolutionNotes) entries.push('Resolution notes updated');
   entries.forEach((action) => incident.history.push({ action, by: req.user._id }));
   await incident.save();

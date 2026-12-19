@@ -8,7 +8,10 @@ const app = require('../app');
 const User = require('../models/user');
 
 let mongod;
-const connect = async () => { mongod = await MongoMemoryServer.create(); await mongoose.connect(mongod.getUri()); };
+const connect = async () => {
+  mongod = await MongoMemoryServer.create({ binary: { arch: 'x64' } });
+  await mongoose.connect(mongod.getUri());
+};
 const disconnect = async () => { await mongoose.disconnect(); await mongod.stop(); };
 const clear = async () => { for (const c of Object.values(mongoose.connection.collections)) await c.deleteMany({}); };
 

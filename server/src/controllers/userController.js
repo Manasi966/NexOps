@@ -1,4 +1,7 @@
 const User = require('../models/user');
+const Incident = require('../models/incident');
+const Resource = require('../models/resource');
+const Deployment = require('../models/deployment');
 const ApiError = require('../utils/ApiError');
 const { asyncHandler, sendSuccess, buildFilter, paginate, pick } = require('../utils/helpers');
 const { logActivity } = require('../services/activityService');
@@ -47,6 +50,14 @@ exports.update = asyncHandler(async (req, res) => {
 
 exports.remove = asyncHandler(async (req, res) => {
   if (isSelf(req)) throw new ApiError(400, 'You cannot delete your own account');
+  const [incidentReference, resourceReference, deploymentReference] = await Promise.all([
+    Incident.exists({ $or: [{ assignedTo: req.params.id }, { createdBy: req.params.id }] }),
+    Resource.exists({ createdBy: req.params.id }),
+    Deployment.exists({ initiatedBy: req.params.id }),
+  ]);
+  if (incidentReference || resourceReference || deploymentReference) {
+    throw new ApiError(409, 'User is referenced by operational records and cannot be deleted');
+  }
   const user = await User.findByIdAndDelete(req.params.id);
   if (!user) throw new ApiError(404, 'User not found');
   await logActivity({ type: 'USER_DELETED', description: `${req.user.name} deleted user ${user.name}`, user: req.user._id, entityType: 'User', entityId: user._id });

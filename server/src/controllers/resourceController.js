@@ -1,4 +1,5 @@
 const Resource = require('../models/resource');
+const Incident = require('../models/incident');
 const ApiError = require('../utils/ApiError');
 const { asyncHandler, sendSuccess, buildFilter, paginate, pick } = require('../utils/helpers');
 const { logActivity } = require('../services/activityService');
@@ -35,6 +36,9 @@ exports.update = asyncHandler(async (req, res) => {
 });
 
 exports.remove = asyncHandler(async (req, res) => {
+  if (await Incident.exists({ relatedResource: req.params.id })) {
+    throw new ApiError(409, 'Resource is linked to one or more incidents and cannot be deleted');
+  }
   const resource = await Resource.findByIdAndDelete(req.params.id);
   if (!resource) throw new ApiError(404, 'Resource not found');
   await logActivity({ type: 'RESOURCE_DELETED', description: `${req.user.name} deleted resource "${resource.name}"`, user: req.user._id, entityType: 'Resource', entityId: resource._id });

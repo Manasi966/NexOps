@@ -136,6 +136,86 @@ describe('Incidents', () => {
     const detail = await request(app).get(`/api/incidents/${id}`).set(authed(eng.token));
     expect(detail.body.data.incident.history.length).toBeGreaterThanOrEqual(3);
   });
+  test('derives priority when severity changes unless priority is explicitly supplied', async () => {
+    const { token } = await makeUser('engineer');
+    const created = await request(app).post('/api/incidents').set(authed(token)).send(validIncident);
+    const id = created.body.data._id;
+
+    const derived = await request(app).patch(`/api/incidents/${id}`).set(authed(token)).send({ severity: 'Critical' });
+    expect(derived.body.data).toMatchObject({ severity: 'Critical', priority: 'P1' });
+
+    const explicit = await request(app).patch(`/api/incidents/${id}`).set(authed(token)).send({ severity: 'Low', priority: 'P2' });
+    expect(explicit.body.data).toMatchObject({ severity: 'Low', priority: 'P2' });
+  });
+  test('clears resolution details on reopen and requires fresh notes to resolve again', async () => {
+    const { token } = await makeUser('engineer');
+    const created = await request(app).post('/api/incidents').set(authed(token)).send(validIncident);
+    const id = created.body.data._id;
+
+    const firstResolution = await request(app).patch(`/api/incidents/${id}`).set(authed(token)).send({ status: 'Resolved', resolutionNotes: 'First fix' });
+    const firstResolvedAt = firstResolution.body.data.resolvedAt;
+    expect(firstResolvedAt).toBeDefined();
+
+    const reopened = await request(app).patch(`/api/incidents/${id}`).set(authed(token)).send({ status: 'In Progress' });
+    expect(reopened.body.data.resolvedAt).toBeUndefined();
+    expect(reopened.body.data.resolutionNotes).toBeUndefined();
+    expect(reopened.body.data.history.some((entry) => entry.action === 'Resolution notes cleared after reopening')).toBe(true);
+
+    const missingFreshNotes = await request(app).patch(`/api/incidents/${id}`).set(authed(token)).send({ status: 'Resolved' });
+    expect(missingFreshNotes.status).toBe(400);
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const resolvedAgain = await request(app).patch(`/api/incidents/${id}`).set(authed(token)).send({ status: 'Resolved', resolutionNotes: 'Second fix' });
+    expect(resolvedAgain.body.data.resolutionNotes).toBe('Second fix');
+    expect(new Date(resolvedAgain.body.data.resolvedAt).getTime()).toBeGreaterThan(new Date(firstResolvedAt).getTime());
+  });
+  test('blocks deletion of users and resources linked to incidents', async () => {
+    const admin = await makeUser('admin');
+    const engineer = await makeUser('engineer');
+    const resourceRes = await request(app).post('/api/resources').set(authed(admin.token)).send(validResource);
+    const resourceId = resourceRes.body.data._id;
+    const incidentRes = await request(app).post('/api/incidents').set(authed(admin.token)).send({
+      ...validIncident,
+      assignedTo: engineer.user._id,
+      relatedResource: resourceId,
+    });
+    const incidentId = incidentRes.body.data._id;
+
+    expect((await request(app).delete(`/api/users/${engineer.user._id}`).set(authed(admin.token))).status).toBe(409);
+    expect((await request(app).delete(`/api/resources/${resourceId}`).set(authed(admin.token))).status).toBe(409);
+    expect((await request(app).delete(`/api/resources/${resourceId}`).set(authed(engineer.token))).status).toBe(403);
+    expect((await request(app).delete(`/api/users/${admin.user._id}`).set(authed(engineer.token))).status).toBe(403);
+
+    const linked = await request(app).get(`/api/incidents/${incidentId}`).set(authed(admin.token));
+    expect(String(linked.body.data.incident.assignedTo._id)).toBe(String(engineer.user._id));
+    expect(String(linked.body.data.incident.relatedResource._id)).toBe(String(resourceId));
+
+    await request(app).patch(`/api/incidents/${incidentId}`).set(authed(admin.token)).send({ assignedTo: null, relatedResource: null });
+    expect((await request(app).delete(`/api/users/${engineer.user._id}`).set(authed(admin.token))).status).toBe(200);
+    expect((await request(app).delete(`/api/resources/${resourceId}`).set(authed(admin.token))).status).toBe(200);
+  });
+  test('blocks deletion of an incident creator to preserve provenance', async () => {
+    const admin = await makeUser('admin');
+    const engineer = await makeUser('engineer');
+    await request(app).post('/api/incidents').set(authed(engineer.token)).send(validIncident);
+
+    expect((await request(app).delete(`/api/users/${engineer.user._id}`).set(authed(admin.token))).status).toBe(409);
+    expect((await request(app).get(`/api/users/${engineer.user._id}`).set(authed(admin.token))).status).toBe(200);
+  });
+  test('blocks deletion of users referenced by resource or deployment provenance', async () => {
+    const admin = await makeUser('admin');
+    const engineer = await makeUser('engineer');
+    await request(app).post('/api/resources').set(authed(engineer.token)).send(validResource);
+    await request(app).post('/api/deployments').set(authed(engineer.token)).send({
+      applicationName: 'billing-api',
+      environment: 'Production',
+      version: 'v1.0.0',
+      branch: 'main',
+    });
+
+    expect((await request(app).delete(`/api/users/${engineer.user._id}`).set(authed(admin.token))).status).toBe(409);
+    expect((await request(app).get(`/api/users/${engineer.user._id}`).set(authed(admin.token))).status).toBe(200);
+  });
   test('rejects invalid data and non-engineer assignees', async () => {
     const eng = await makeUser('engineer');
     const viewer = await makeUser('viewer');
