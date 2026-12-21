@@ -139,7 +139,27 @@ bcrypt hashing, JWT, role middleware, express-validator on every write, NoSQL-op
 Real provider integrations, webhooks from CI systems, refresh-token rotation, email alerts and end-to-end browser automation.
 
 ## Screenshots and demo
-No screenshots or demo recording are currently included. Add genuine captures under `docs/screenshots/` or link a real demo only after creating and checking those materials; do not treat this note as evidence that they exist.
 
-## Code0 usage
-See `docs/CODE0_USAGE_REPORT.md` for recorded Code0 work, verification results and any owner-confirmation items.
+### Project Demonstration
+
+Watch the NexOps application walkthrough:
+
+[▶ Watch NexOps Demo Video](https://drive.google.com/file/d/1dt6tP2raJ2nDbtkGHIiOg67KCc__vwP5/view?usp=sharing)
+
+The demonstration includes:
+
+- User registration and login
+- Dashboard and analytics
+- Cloud resource management
+- Deployment tracking
+- Incident management
+- Monitoring dashboard
+- Security and role-based access
+
+### Project Status
+
+NexOps is a MERN-stack application developed as part of a technical assessment. It demonstrates full-stack development, REST API integration, MongoDB database management, JWT authentication, role-based access control and application testing.
+
+## Code0 Usage
+
+See `docs/CODE0_USAGE_REPORT.md` for details of AI-assisted development, recorded implementation work and verification results.
